@@ -27,6 +27,3 @@ Enemy Spawn::InitializeEnemy(const sf::Texture& texture, const sf::Vector2f& pos
 
     return Enemy{sprite, pos, enemy_type};
 }
-// Enemy InitializeEnemies(const sf::Texture& texture) {
-//     return Enemy{sprite};
-// }

@@ -7,6 +7,7 @@
 
 #include "SFML/Graphics/RenderWindow.hpp"
 #include "SFML/Graphics/Sprite.hpp"
+#include "Items/Items.h"
 
 // Reflective Shield Power Up
 // Aimbot Power Up
@@ -18,17 +19,12 @@ enum class EnemyType {
     Normal,
     Tank,
     Stealth,
-    Sniper
+    Sniper,
+    Boss_
 };
 
-enum class PlayerItem {
-    Triple_Shot,
-    Double_Shot,
-    Cannon_Shot,
-    Reflective_Shield,
-    Aimbot,
-    Super_Speed,
-    Slow_Mo
+enum class BossType {
+    Boss_Big_Mama,
 };
 
 class CharacterEntity {
@@ -48,6 +44,7 @@ public:
     void SetAcceleration(sf::Vector2f acceleration);
     void SetHealth(int health_);
     void SetSpeed(float speed_);
+    void SetHitbox(float hitbox);
     void TakeDamage();
     void Update(float dt);
     void TakeDamage(int damage);
@@ -70,6 +67,7 @@ public:
     BulletEntity(sf::CircleShape shape, const sf::Vector2f &starting_pos, const sf::Vector2f &starting_velo, int damage, float b_speed, sf::Sprite sprite);
 
     void Update(float dt);
+    void SetSpeed(float speed);
 
     const sf::CircleShape& GetShape() const;
     const sf::Sprite& GetSprite() const;
@@ -79,34 +77,10 @@ public:
 private:
     const int Id{};
     int damage{};
+    float bullet_speed{};
     sf::CircleShape hitbox;
     sf::Vector2f position{};
     sf::Vector2f velocity{};
-    sf::Sprite sprite;
-};
-
-class ItemEntity {
-public:
-    ItemEntity(const sf::CircleShape &shape, const sf::Vector2f &spawn_position, const sf::Sprite &sprite, int item_id);
-
-    void Update(float dt);
-    void Pickup();
-
-    [[nodiscard]] int GetEntityId() const;
-    [[nodiscard]] int GetItemId() const;
-    [[nodiscard]] float GetTimeAlive() const;
-    [[nodiscard]] const sf::CircleShape& GetHitbox() const;
-    [[nodiscard]] const sf::Vector2f& GetPosition() const;
-    [[nodiscard]] const sf::Sprite& GetSprite() const;
-    [[nodiscard]] bool GetPickupState() const;
-
-private:
-    int Entity_Id;
-    int Item_Id;
-    float time_alive{0.f};
-    bool picked_up{false};
-    sf::CircleShape hitbox;
-    sf::Vector2f position{};
     sf::Sprite sprite;
 };
 
@@ -125,22 +99,23 @@ public:
     void RemoveBullet(int bulletId);
     void AddItem(int item_id);
 
+    [[nodiscard]] int GetStartingHealth() const;
     [[nodiscard]] sf::Vector2f GetPosition() const;
     [[nodiscard]] const sf::CircleShape& GetShape() const;
     [[nodiscard]] const sf::Sprite& GetSprite() const;
     [[nodiscard]] int GetDamage() const;
     [[nodiscard]] CharacterEntity& GetEntity();
     [[nodiscard]] std::list<BulletEntity>& GetBullets();
-    [[nodiscard]] const std::list<BulletEntity>& GetBullets() const;
     [[nodiscard]] std::vector<PlayerItem>& GetPlayerItems();
 
 private:
     int damage{2};
+    int health{};
     float shoot_cooldown_timer{0.f};
     float double_shot_cooldown_timer{0.f};
     float cannon_shot_cooldown_timer{0.f};
     float cannon_shot_allow{.9f};
-    float double_show_allow{.6f};
+    float double_shot_allow{.6f};
     float bullet_speed{1400.f};
     float tally_speed{450};
     bool allow_double_shot{false};
@@ -152,13 +127,17 @@ private:
 
 class Enemy {
 public:
-    explicit Enemy(sf::Sprite sprite, const sf::Vector2f& starting_pos, EnemyType enemy_type);
+    virtual ~Enemy() = default;
 
-    void Update(float dt, const sf::Vector2f& player_pos);
+    Enemy(sf::Sprite sprite, const sf::Vector2f& starting_pos, EnemyType enemy_type);
+
+    virtual void Update(float dt, const sf::Vector2f& player_pos);
     void SetVelocity(sf::Vector2f velocity);
     void SetAcceleration(sf::Vector2f acceleration);
-    void Shoot(const sf::Vector2f& player_position);
+    virtual void Shoot(const sf::Vector2f& player_position);
     void PointToPlayer(const sf::Vector2f& player_position);
+    void SetShootCooldown(float cooldown);
+    virtual void ResetEnemyStatsToDefault();
 
     [[nodiscard]] sf::Vector2f GetPosition() const;
     [[nodiscard]] const sf::CircleShape& GetShape() const;
@@ -169,17 +148,38 @@ public:
 
     int GetEnemyId() const;
 
-private:
+protected:
     int follow_distance{50};
     int damage{1};
     float bullet_speed{1400.f};
-    float speed{0.f};
     float shoot_cooldown{0.5f};
     float shoot_cooldown_timer{0};
     sf::Sprite sprite;
     EnemyType enemy_type{EnemyType::Normal};
     CharacterEntity entity;
     std::list<BulletEntity> bullets{};
+};
+
+class BigMama : public Enemy {
+public:
+    BigMama(const sf::Sprite &sprite, const sf::Vector2f& starting_pos);
+
+    void Update(float dt, const sf::Vector2f& player_pos) override;
+    void UpdatePhase();
+
+private:
+    void Shoot(const sf::Vector2f &player_position) override;
+
+    void ShootCannon(const sf::Vector2f &player_position);
+    void ShootRadial();
+
+    int phase{1};
+    const BossType boss_type{BossType::Boss_Big_Mama};
+
+    float cannon_cooldown{.7f};
+    float cannon_cooldown_timer{0.f};
+    float radial_cooldown{.5f};
+    float radial_cooldown_timer{0.f};
 };
 
 struct Explosion {

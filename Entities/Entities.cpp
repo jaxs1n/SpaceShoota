@@ -30,15 +30,12 @@ namespace {
 }
 
 namespace {
-    int next_entity_id = 0;
-}
-
-namespace {
     std::map<int, PlayerItem> id_to_playerItem = {
         {1, PlayerItem::Double_Shot},
         {2, PlayerItem::Cannon_Shot},
         {3, PlayerItem::Super_Speed},
-        {4, PlayerItem::Slow_Mo}
+        {4, PlayerItem::Slow_Mo},
+        {5, PlayerItem::Missile_Shot}
     };
 }
 
@@ -47,6 +44,9 @@ namespace
     sf::Texture PlayerBulletTexture{"bullet.png"};
     sf::Texture EnemyBulletTexture{"bullet2.png"};
     sf::Texture CannonBulletTexture{"cannon_ball.png"};
+
+    sf::Texture big_mama_bullet_texture{"bullet2.png"};
+    sf::Texture big_mama_cannon_texture{"cannon_ball.png"};
 
     sf::Sprite CannonBulletSprite{CannonBulletTexture};
     sf::Sprite PlayerBullet{PlayerBulletTexture};
@@ -153,13 +153,21 @@ void CharacterEntity::SetHealth(const int health_) {
     this->health = health_;
 }
 
+void CharacterEntity::SetHitbox(const float hitbox) {
+    shape.setRadius(hitbox);
+    shape.setOrigin({hitbox, hitbox});
+    shape.setPosition(position);
+}
+
 BulletEntity::BulletEntity(sf::CircleShape shape, const sf::Vector2f &starting_pos, const sf::Vector2f &starting_velo, const int damage, const float b_speed, sf::Sprite  sprite) :
-damage{damage}, hitbox{std::move(shape)}, position{starting_pos}, velocity(starting_velo * b_speed), sprite{std::move(sprite)},Id{nextBulletId++} {
+Id{nextBulletId++}, damage{damage}, bullet_speed(b_speed), hitbox{std::move(shape)}, position{starting_pos}, velocity(starting_velo), sprite{std::move(sprite)} {
     hitbox.setPosition(position);
     hitbox.setOrigin({shape.getRadius(), shape.getRadius()});
     this->sprite.setScale({.1, .1});
 
     const sf::FloatRect bounds = this->sprite.getLocalBounds();
+
+    velocity = velocity * bullet_speed;
 
     this->sprite.setOrigin({bounds.position.x + bounds.size.x / 2.f, bounds.position.y + bounds.size.y / 2.f});
     this->sprite.setPosition(position);
@@ -172,6 +180,11 @@ void BulletEntity::Update(const float dt) {
     position += velocity * dt;
     hitbox.setPosition(position);
     sprite.setPosition(position);
+}
+
+void BulletEntity::SetSpeed(const float speed) {
+    velocity = velocity.normalized();
+    this->velocity = velocity * speed;
 }
 
 const sf::CircleShape& BulletEntity::GetShape() const {
@@ -191,9 +204,14 @@ int BulletEntity::GetId() const {
 }
 
 Player::Player(sf::Sprite sprite, const sf::Vector2f& starting_pos) :
-entity{sf::CircleShape{40.f, 30},100, sf::Vector2f{starting_pos.x, starting_pos.y}}, sprite(std::move(sprite)) {
+sprite(std::move(sprite)), entity{sf::CircleShape{40.f, 30},1000000000, sf::Vector2f{starting_pos.x, starting_pos.y}} {
     CenterSpriteOrigin(this->sprite);
     this->sprite.setPosition({starting_pos.x, starting_pos.y});
+    health = 1000000000;
+}
+
+int Player::GetStartingHealth() const {
+    return health;
 }
 
 void Player::Update(const float dt, const sf::RenderWindow& window) {
@@ -216,15 +234,16 @@ void Player::Update(const float dt, const sf::RenderWindow& window) {
             if (item == PlayerItem::Double_Shot) {
                 allow_double_shot = true;
                 double_shot_cooldown_timer = 0.f;
-                double_show_allow -= .1f;
             }
             if (item == PlayerItem::Cannon_Shot && cannon_shot_cooldown_timer >= cannon_shot_allow) {
                 ShootCannon(Steering::PlayerDirectionToMouse(mousePosition, entity.GetPosition()));
                 cannon_shot_cooldown_timer = 0.f;
-                cannon_shot_allow -= 0.1f;
             }
             if (item == PlayerItem::Super_Speed) {
                 entity.SetSpeed(tally_speed = 600.f);
+            }
+            if (item == PlayerItem::Missile_Shot) {
+
             }
         }
         shoot_cooldown_timer = 0.f;
@@ -265,7 +284,19 @@ void Player::AddItem(const int item_id) {
 
     for (const auto& local_item : player_items) {
         if (local_item == item) {
-            return;
+            switch (item) {
+                case PlayerItem::Double_Shot:
+                    double_shot_allow -= 0.4f;
+                    return;
+                case PlayerItem::Cannon_Shot:
+                    cannon_shot_allow -= 0.4f;
+                    return;
+                case PlayerItem::Super_Speed:
+                    entity.SetSpeed(tally_speed += 100.f);
+                    return;
+                default:
+                    return;
+            }
         }
     }
 
@@ -329,29 +360,22 @@ std::list<BulletEntity>& Player::GetBullets() {
     return bullets;
 }
 
-const std::list<BulletEntity>& Player::GetBullets() const {
-    return bullets;
-}
-
 std::vector<PlayerItem>& Player::GetPlayerItems() {
     return player_items;
 }
 
 Enemy::Enemy(sf::Sprite sprite, const sf::Vector2f& starting_pos, const EnemyType enemy_type) :
+    sprite(std::move(sprite)),
     enemy_type(enemy_type),
     entity{sf::CircleShape{50.f, 100},
-    0,
-    starting_pos},
-    sprite(std::move(sprite))
+        0,
+        starting_pos}
 {
-    CenterSpriteOrigin(this->sprite);
-    this->sprite.setPosition({starting_pos.x, starting_pos.y});
-
     switch (enemy_type) {
         case EnemyType::Normal:
             entity.SetHealth(5);
             damage = 1;
-            speed = 350.f;
+            entity.SetSpeed(350.f);
             shoot_cooldown = attack_speed_2;
             follow_distance = 100;
             break;
@@ -359,7 +383,7 @@ Enemy::Enemy(sf::Sprite sprite, const sf::Vector2f& starting_pos, const EnemyTyp
         case EnemyType::Tank:
             entity.SetHealth(10);
             damage = 1;
-            speed = 250.f;
+            entity.SetSpeed(250.f);
             shoot_cooldown = attack_speed_3;
             follow_distance = 100;
             break;
@@ -367,7 +391,7 @@ Enemy::Enemy(sf::Sprite sprite, const sf::Vector2f& starting_pos, const EnemyTyp
         case EnemyType::Sniper:
             entity.SetHealth(3);
             damage = 3;
-            speed = 250.f;
+            entity.SetSpeed(250.f);
             shoot_cooldown = attack_speed_3;
             follow_distance = 300;
             bullet_speed = 2500.f;
@@ -376,17 +400,22 @@ Enemy::Enemy(sf::Sprite sprite, const sf::Vector2f& starting_pos, const EnemyTyp
         case EnemyType::Stealth:
             entity.SetHealth(2);
             damage = 1;
-            speed = 450.f;
+            entity.SetSpeed(400);
             shoot_cooldown = attack_speed_1;
             follow_distance = 50;
             break;
+
+        case EnemyType::Boss_:
+            break;
     }
+    CenterSpriteOrigin(this->sprite);
+    this->sprite.setPosition({starting_pos.x, starting_pos.y});
 }
 
 void Enemy::Update(const float dt, const sf::Vector2f& player_pos) {
     shoot_cooldown_timer += dt;
     const sf::Vector2f direction = Steering::EnemyToPlayer(entity.GetPosition(), player_pos);
-
+    Shoot(player_pos);
     if (Steering::StopEnemyMovement(player_pos, entity.GetPosition(), follow_distance)) {
         entity.SetVelocity(direction);
         entity.Update(dt);
@@ -398,6 +427,50 @@ void Enemy::SetVelocity(const sf::Vector2f velocity) {
 }
 void Enemy::SetAcceleration(const sf::Vector2f acceleration) {
     entity.SetAcceleration(acceleration);
+}
+
+void Enemy::SetShootCooldown(const float cooldown) {
+    this->shoot_cooldown = cooldown;
+}
+
+void Enemy::ResetEnemyStatsToDefault() {
+    switch (enemy_type) {
+        case EnemyType::Normal:
+            entity.SetHealth(5);
+            damage = 1;
+            entity.SetSpeed(350);
+            shoot_cooldown = attack_speed_2;
+            follow_distance = 100;
+            break;
+
+        case EnemyType::Tank:
+            entity.SetHealth(10);
+            damage = 1;
+            entity.SetSpeed(250);
+            shoot_cooldown = attack_speed_3;
+            follow_distance = 100;
+            break;
+
+        case EnemyType::Sniper:
+            entity.SetHealth(3);
+            damage = 3;
+            entity.SetSpeed(250);
+            shoot_cooldown = attack_speed_3;
+            follow_distance = 300;
+            bullet_speed = 2500.f;
+            break;
+
+        case EnemyType::Stealth:
+            entity.SetHealth(2);
+            damage = 1;
+            entity.SetSpeed(400);
+            shoot_cooldown = attack_speed_1;
+            follow_distance = 50;
+            break;
+
+        case EnemyType::Boss_:
+            break;
+    }
 }
 
 void Enemy::Shoot(const sf::Vector2f &player_position) {
@@ -440,56 +513,116 @@ CharacterEntity& Enemy::GetEntity() {
     return entity;
 }
 
-ItemEntity::ItemEntity(const sf::CircleShape &shape, const sf::Vector2f &spawn_position, const sf::Sprite &sprite, const int item_id) :
-    Entity_Id(next_entity_id++),
-    Item_Id(item_id),
-    hitbox(shape),
-    position(spawn_position),
-    sprite(sprite)
-{
-    this->sprite.setScale({.3, .3});
-    this->sprite.setPosition(spawn_position);
-    const sf::FloatRect bounds = this->sprite.getLocalBounds();
-    this->sprite.setOrigin({bounds.position.x + bounds.size.x / 2.f, bounds.position.y + bounds.size.y / 2.f});
+BigMama::BigMama(const sf::Sprite &sprite, const sf::Vector2f &starting_pos) : Enemy(sprite, starting_pos, EnemyType::Boss_) {
+    entity.SetHealth(100);
+    entity.SetSpeed(350);
 
-    this->hitbox.setPosition(spawn_position);
-    this->hitbox.setOrigin({shape.getRadius(), shape.getRadius()});
+    damage = 1;
+    follow_distance = 200;
 }
 
-const sf::Vector2f &ItemEntity::GetPosition() const {
-    return position;
+void BigMama::UpdatePhase() {
+    ++phase;
+
+    switch (phase) { // Kind of a redundant switch, but I added for readability...
+        case 1:
+            break;
+        case 2:
+            shoot_cooldown -= .1f;
+            follow_distance -= 20;
+            cannon_cooldown -= .1f;
+            radial_cooldown -= .1f;
+            bullet_speed += 500;
+            break;
+        case 3:
+            shoot_cooldown = shoot_cooldown - .1f;
+            follow_distance = follow_distance - 20;
+            cannon_cooldown = cannon_cooldown - .1f;
+            radial_cooldown = radial_cooldown - .1f;
+            bullet_speed += 500;
+            break;
+        default:
+            break;
+    }
 }
 
-int ItemEntity::GetItemId() const {
-    return Item_Id;
+namespace {
+    sf::CircleShape bullet_{5, 30};
+    sf::Sprite big_mama_bullet_sprite{big_mama_bullet_texture};
+
+    sf::CircleShape cannon_{25, 30};
+    sf::Sprite big_mama_cannon_sprite{big_mama_cannon_texture};
+
 }
 
-int ItemEntity::GetEntityId() const {
-    return Entity_Id;
+void BigMama::Shoot(const sf::Vector2f &player_position) {
+    const sf::Vector2f direction = Steering::EnemyToPlayer(entity.GetPosition(), player_position);
+    bullets.emplace_back(bullet_, entity.GetPosition(), direction, 1, bullet_speed, big_mama_bullet_sprite);
 }
 
-float ItemEntity::GetTimeAlive() const {
-    return time_alive;
+void BigMama::ShootCannon(const sf::Vector2f &player_position) {
+    const sf::Vector2f direction = Steering::EnemyToPlayer(entity.GetPosition(), player_position);
+    bullets.emplace_back(cannon_, entity.GetPosition(), direction, 10, bullet_speed - 200, big_mama_cannon_sprite);
 }
 
-const sf::CircleShape &ItemEntity::GetHitbox() const {
-    return hitbox;
+void BigMama::ShootRadial() { // Hard coding baby
+    constexpr sf::Vector2f zero_pi{1, 0};
+    constexpr sf::Vector2f pi_fourth{1.414f/2, 1.414f/2};
+    constexpr sf::Vector2f pi_half{0, 1};
+    constexpr sf::Vector2f three_pi_fourths{-1.414f/2, 1.414f/2};
+    constexpr sf::Vector2f pi{-1, 0};
+    constexpr sf::Vector2f five_pi_fourths{-1.414f/2, -1.414f/2};
+    constexpr sf::Vector2f three_pi_half{0, -1};
+    constexpr sf::Vector2f seven_pi_fourths{1.414f/2, -1.414f/2};
+
+    bullets.emplace_back(bullet_, entity.GetPosition(), zero_pi, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), pi_fourth, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), pi_half, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), three_pi_fourths, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), pi, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), five_pi_fourths, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), three_pi_half, 1, bullet_speed, big_mama_bullet_sprite);
+    bullets.emplace_back(bullet_, entity.GetPosition(), seven_pi_fourths, 1, bullet_speed, big_mama_bullet_sprite);
 }
 
-const sf::Sprite &ItemEntity::GetSprite() const {
-    return sprite;
-}
+void BigMama::Update(const float dt, const sf::Vector2f &player_pos) {
+    shoot_cooldown_timer += dt;
+    cannon_cooldown_timer += dt;
+    radial_cooldown_timer += dt;
 
-bool ItemEntity::GetPickupState() const {
-    return picked_up;
-}
+    if (entity.GetHealth() <= 66 && phase == 1) {
+        UpdatePhase();
+    }
+    if (entity.GetHealth() <= 33 && phase == 2) {
+        UpdatePhase();
+    }
 
-void ItemEntity::Update(const float dt) {
-    time_alive += dt;
-}
+    const sf::Vector2f direction = Steering::EnemyToPlayer(entity.GetPosition(), player_pos);
 
-void ItemEntity::Pickup() {
-    picked_up = true;
+    if (Steering::StopEnemyMovement(player_pos, entity.GetPosition(), follow_distance)) {
+        entity.SetVelocity(direction);
+        entity.Update(dt);
+    }
+
+    else {
+        entity.SetVelocity({0.f, 0.f});
+    }
+
+    sprite.setPosition(entity.GetPosition());
+
+    if (shoot_cooldown_timer >= shoot_cooldown) {
+        Shoot(player_pos);
+        shoot_cooldown_timer = 0;
+    }
+    if (cannon_cooldown_timer >= cannon_cooldown) {
+        ShootCannon(player_pos);
+        cannon_cooldown_timer = 0;
+    }
+    if (radial_cooldown_timer >= radial_cooldown) {
+        ShootRadial();
+        radial_cooldown_timer = 0;
+    }
+
 }
 
 Explosion::Explosion(const sf::Sprite &sprite, const sf::Vector2f &starting_pos) : sprite(sprite), position(starting_pos) {

@@ -22,13 +22,13 @@ namespace Game {
         void Run();
 
     private:
-        static constexpr int MaxHealth{100};
         static constexpr float HealInterval{5.f};
         static constexpr float BulletCullDistance{2500.f};
 
         void Update(float dt);
         void Render();
 
+        void SpawnTest(float dt);
         void SpawnEnemies(float dt);
         void UpdateEnemies(float dt);
         void UpdateEnemyBullets(Enemy& enemy, float dt);
@@ -36,7 +36,7 @@ namespace Game {
         void UpdateExplosions(float dt);
         void UpdateHealing(float dt);
         void UpdateItems(float dt);
-        void ActivatePowerUps(int item);
+        void ActivateItems(int item);
         void SpawnItemsOnEnemyDeath();
         void RemoveDeadEnemies();
         void RemovePickedUpItems();
@@ -59,7 +59,7 @@ namespace Game {
         sf::Sprite bulletExplosionSprite_{explosionTexture_};
 
         Player player_;
-        std::vector<Enemy> enemies_;
+        std::vector<std::unique_ptr<Enemy>> enemies_;
         std::vector<Explosion> explosions_;
         std::vector<ItemEntity> obtainable_items_;
 
@@ -73,10 +73,14 @@ namespace Game {
         float healTimer_{};
         float spawnTimer_{};
         float nextSpawnDelay_{};
+        float slow_mo_timer{};
+        bool slow_mo{false};
+        bool reset_stats{false};
+        bool spawned{false};
 
         std::mt19937 randomEngine_{std::random_device{}()};
         std::uniform_real_distribution<float> spawnDelayDistribution_{0.75f, 1.75f};
-        std::uniform_int_distribution<int> ItemToSpawn{0, 2};
+        std::uniform_int_distribution<int> ItemToSpawn{0, 3};
     };
 }
 

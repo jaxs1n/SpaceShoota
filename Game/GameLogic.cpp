@@ -21,18 +21,19 @@ namespace {
     sf::Texture CannonBulletTexture{"cannon_ball.png"};
     sf::Texture PlayerBulletTexture{"bullet.png"};
     sf::Texture SuperSpeedTexture{"sup_speed.png"};
+    sf::Texture SloMoTexture{"player.png"};
 
+    sf::Sprite SloMoSprite{SloMoTexture};
     sf::Sprite PlayerBullet{PlayerBulletTexture};
     sf::Sprite CannonBulletSprite{CannonBulletTexture};
     sf::Sprite SuperSpeedSprite{SuperSpeedTexture};
 }
 
 bool Game::AttemptItemSpawn() {
-    return rand() % 13 == 0;
+    return rand() % 7 == 0;
 }
 
-Game::GameLogic::GameLogic()
-    : player_{Spawn::InitializePlayer(playerTexture_, PlayerStart)} {
+Game::GameLogic::GameLogic() : player_{Spawn::InitializePlayer(playerTexture_, PlayerStart)} {
     nextSpawnDelay_ = spawnDelayDistribution_(randomEngine_);
     window_.InitView();
 
@@ -62,6 +63,7 @@ void Game::GameLogic::Run() {
 
 void Game::GameLogic::Update(const float dt) {
     SpawnEnemies(dt);
+    // SpawnTest(dt);
     UpdateEnemies(dt);
 
     player_.Update(dt, window_.window);
@@ -86,9 +88,9 @@ void Game::GameLogic::Render() {
     RD::Renderer::Draw(backgroundSprite_, window_.window);
 
     for (const auto& enemy : enemies_) {
-        RD::Renderer::Draw(enemy.GetSprite(), window_.window);
+        RD::Renderer::Draw(enemy->GetSprite(), window_.window);
 
-        for (const auto& bullet : enemy.GetBullets()) {
+        for (const auto& bullet : enemy->GetBullets()) {
             RD::Renderer::Draw(bullet.GetSprite(), window_.window);
         }
     }
@@ -113,6 +115,15 @@ void Game::GameLogic::Render() {
     window_.Display();
 }
 
+void Game::GameLogic::SpawnTest(const float dt) {
+    sf::Sprite sprite{playerTexture_};
+    if (spawned) {
+        return;
+    }
+    enemies_.push_back(std::make_unique<BigMama>(sprite,EnemySpawnLocation(player_.GetPosition())));
+    spawned = true;
+}
+
 void Game::GameLogic::SpawnEnemies(const float dt) {
     spawnTimer_ += dt;
 
@@ -120,13 +131,7 @@ void Game::GameLogic::SpawnEnemies(const float dt) {
         return;
     }
 
-    enemies_.push_back(
-        Spawn::InitializeEnemy(
-            playerTexture_,
-            EnemySpawnLocation(player_.GetPosition()),
-            RandomEnemyType()
-        )
-    );
+    enemies_.push_back(std::make_unique<Enemy>(Spawn::InitializeEnemy(playerTexture_, EnemySpawnLocation(player_.GetPosition()), RandomEnemyType())));
 
     spawnTimer_ = 0.f;
     nextSpawnDelay_ = spawnDelayDistribution_(randomEngine_);
@@ -134,19 +139,29 @@ void Game::GameLogic::SpawnEnemies(const float dt) {
 
 void Game::GameLogic::UpdateEnemies(const float dt) {
     for (auto& enemy : enemies_) {
-        enemy.PointToPlayer(player_.GetPosition());
-        enemy.Shoot(player_.GetPosition());
-        enemy.Update(dt, player_.GetPosition());
-        UpdateEnemyBullets(enemy, dt);
+        enemy->PointToPlayer(player_.GetPosition());
+        if (reset_stats) {
+            enemy->ResetEnemyStatsToDefault();
+        }
+        if (slow_mo) {
+            enemy->GetEntity().SetSpeed(100);
+            enemy->SetShootCooldown(1.5f);
+            slow_mo_timer += dt;
+        }
+        enemy->Update(dt, player_.GetPosition());
+        UpdateEnemyBullets(*enemy, dt);
     }
+    reset_stats = false;
 }
 
 void Game::GameLogic::UpdateEnemyBullets(Enemy& enemy, const float dt) {
     auto& bullets = enemy.GetBullets();
 
     for (auto bullet = bullets.begin(); bullet != bullets.end();) {
+        if (slow_mo) {
+            bullet->SetSpeed(400);
+        }
         bullet->Update(dt);
-
         if (CircleToCircle(bullet->GetShape(), player_.GetShape())) {
             player_.TakeDamage();
             AddExplosion(player_.GetPosition());
@@ -158,7 +173,6 @@ void Game::GameLogic::UpdateEnemyBullets(Enemy& enemy, const float dt) {
             bullet = bullets.erase(bullet);
             continue;
         }
-
         ++bullet;
     }
 }
@@ -171,12 +185,12 @@ void Game::GameLogic::UpdatePlayerBullets(const float dt) {
         bool hitEnemy = false;
 
         for (auto& enemy : enemies_) {
-            if (!CircleToCircle(bullet->GetShape(), enemy.GetShape())) {
+            if (!CircleToCircle(bullet->GetShape(), enemy->GetShape())) {
                 continue;
             }
 
-            enemy.GetEntity().TakeDamage(player_.GetDamage());
-            AddExplosion(enemy.GetPosition());
+            enemy->GetEntity().TakeDamage(player_.GetDamage());
+            AddExplosion(enemy->GetPosition());
             hitEnemy = true;
             break;
         }
@@ -209,31 +223,35 @@ void Game::GameLogic::UpdateHealing(const float dt) {
     }
 
     auto& entity = player_.GetEntity();
-    entity.SetHealth(std::min(entity.GetHealth() + 1, MaxHealth));
+    entity.SetHealth(entity.GetHealth() + 1);
     healTimer_ = 0.f;
 }
 
-void Game::GameLogic::ActivatePowerUps(const int item) {
+void Game::GameLogic::ActivateItems(const int item) {
     switch (item) {
         case 1:
-            player_.AddItem(item);
         case 2:
-            player_.AddItem(item);
         case 3:
             player_.AddItem(item);
+            break;
         case 4:
-            for (auto& enemy : enemies_) {
-                enemy.GetEntity().SetSpeed(200);
-            }
+            slow_mo = true;
+            break;
+        default:
+            break;
     }
 }
 
-
 void Game::GameLogic::UpdateItems(const float dt) {
+    if (slow_mo_timer >= 15.f) {
+        slow_mo = false;
+        reset_stats = true;
+        slow_mo_timer = 0;
+    }
     for (auto& item : obtainable_items_) {
         item.Update(dt);
         if (CircleToCircle(item.GetHitbox(), player_.GetShape())) {
-            ActivatePowerUps(item.GetItemId());
+            ActivateItems(item.GetItemId());
             item.Pickup();
         }
     }
@@ -241,16 +259,22 @@ void Game::GameLogic::UpdateItems(const float dt) {
 
 void Game::GameLogic::SpawnItemsOnEnemyDeath() {
     for (auto& enemy : enemies_) {
-        if (enemy.GetEntity().GetHealth() <= 0 && AttemptItemSpawn()) {
+        if (enemy->GetEntity().GetHealth() <= 0 && AttemptItemSpawn()) {
             switch (ItemToSpawn(randomEngine_)) {
                 case 0:
-                    obtainable_items_.emplace_back(generic_item_hitbox, enemy.GetPosition(), CannonBulletSprite, 2);
+                    obtainable_items_.emplace_back(generic_item_hitbox, enemy->GetPosition(), CannonBulletSprite, 2);
                     break;
                 case 1:
-                    obtainable_items_.emplace_back(generic_item_hitbox, enemy.GetPosition(), PlayerBullet, 1);
+                    obtainable_items_.emplace_back(generic_item_hitbox, enemy->GetPosition(), PlayerBullet, 1);
                     break;
                 case 2:
-                    obtainable_items_.emplace_back(generic_item_hitbox, enemy.GetPosition(), SuperSpeedSprite, 3);
+                    SuperSpeedSprite.setScale({.1f, .1f});
+                    obtainable_items_.emplace_back(generic_item_hitbox, enemy->GetPosition(), SuperSpeedSprite, 3);
+                    break;
+                case 3:
+                    SloMoSprite.setScale(sf::Vector2f(.08f, .08f));
+                    obtainable_items_.emplace_back(generic_item_hitbox, enemy->GetPosition(), SloMoSprite, 4);
+                    break;
                 default:
                     break;
             }
@@ -261,7 +285,7 @@ void Game::GameLogic::SpawnItemsOnEnemyDeath() {
 void Game::GameLogic::RemoveDeadEnemies() {
     const auto oldSize = enemies_.size();
 
-    std::erase_if(enemies_, [](Enemy& enemy) {return enemy.GetEntity().GetHealth() <= 0;});
+    std::erase_if(enemies_, [](std::unique_ptr<Enemy> &enemy) {return enemy->GetEntity().GetHealth() <= 0;});
 
     currentScore_ += static_cast<int>(oldSize - enemies_.size());
 }
@@ -282,7 +306,7 @@ void Game::GameLogic::ResetAfterDeath() {
     player_.GetPlayerItems().clear();
 
     player_.SetPosition(PlayerStart);
-    player_.GetEntity().SetHealth(MaxHealth);
+    player_.GetEntity().SetHealth(player_.GetStartingHealth());
 }
 
 void Game::GameLogic::UpdateHud() {

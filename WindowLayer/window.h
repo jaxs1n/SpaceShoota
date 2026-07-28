@@ -1,7 +1,3 @@
-//
-// Created by jcksn on 7/12/2026.
-//
-
 #ifndef TESTGAME_WINDOWLAYER_H
 #define TESTGAME_WINDOWLAYER_H
 
@@ -10,6 +6,8 @@
 namespace GW {
     class Window {
     public:
+        Window();
+
         bool IsOpen() const;
         void PollEvents();
         void Close();
@@ -17,11 +15,16 @@ namespace GW {
 
         void SetView(const sf::Vector2f& player_pos);
         void InitView();
+        void ToggleFullscreen();
 
-        sf::RenderWindow window{sf::VideoMode({1000, 800}), "Space Game"};
+        sf::RenderWindow window;
+
     private:
+        void CreateWindow();
+
+        bool fullscreen_{false};
         sf::View View_;
     };
 }
 
-#endif //TESTGAME_WINDOWLAYER_H
+#endif
