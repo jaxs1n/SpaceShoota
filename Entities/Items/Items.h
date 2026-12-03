@@ -54,8 +54,11 @@ public:
 private:
     int Entity_Id;
     int Item_Id;
+
     float time_alive{0.f};
+
     bool picked_up{false};
+
     sf::CircleShape hitbox;
     sf::Vector2f position{};
     sf::Sprite sprite;

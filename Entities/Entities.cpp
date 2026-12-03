@@ -422,9 +422,11 @@ void Enemy::Update(const float dt, const sf::Vector2f& player_pos) {
         sprite.setPosition({entity.GetPosition().x, entity.GetPosition().y});
     }
 }
+
 void Enemy::SetVelocity(const sf::Vector2f velocity) {
     entity.SetVelocity(velocity);
 }
+
 void Enemy::SetAcceleration(const sf::Vector2f acceleration) {
     entity.SetAcceleration(acceleration);
 }
@@ -589,6 +591,7 @@ void BigMama::Update(const float dt, const sf::Vector2f &player_pos) {
     shoot_cooldown_timer += dt;
     cannon_cooldown_timer += dt;
     radial_cooldown_timer += dt;
+    dash_cooldown_timer += dt;
 
     if (entity.GetHealth() <= 66 && phase == 1) {
         UpdatePhase();
@@ -622,7 +625,6 @@ void BigMama::Update(const float dt, const sf::Vector2f &player_pos) {
         ShootRadial();
         radial_cooldown_timer = 0;
     }
-
 }
 
 Explosion::Explosion(const sf::Sprite &sprite, const sf::Vector2f &starting_pos) : sprite(sprite), position(starting_pos) {

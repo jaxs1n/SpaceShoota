@@ -24,8 +24,8 @@ add_executable(TestGame
     Init/Init.cpp
     Collisions/Collisions.cpp
     Game/GameLogic.cpp
-        Entities/Items/Items.h
-        Entities/Items/Items.cpp
+    Entities/Items/Items.h
+    Entities/Items/Items.cpp
 )
 
 target_link_libraries(TestGame PRIVATE SFML::Graphics)

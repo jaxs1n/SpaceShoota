@@ -111,6 +111,7 @@ public:
 private:
     int damage{2};
     int health{};
+
     float shoot_cooldown_timer{0.f};
     float double_shot_cooldown_timer{0.f};
     float cannon_shot_cooldown_timer{0.f};
@@ -118,7 +119,9 @@ private:
     float double_shot_allow{.6f};
     float bullet_speed{1400.f};
     float tally_speed{450};
+
     bool allow_double_shot{false};
+
     sf::Sprite sprite;
     CharacterEntity entity;
     std::vector<PlayerItem> player_items{};
@@ -151,9 +154,11 @@ public:
 protected:
     int follow_distance{50};
     int damage{1};
+
     float bullet_speed{1400.f};
     float shoot_cooldown{0.5f};
     float shoot_cooldown_timer{0};
+
     sf::Sprite sprite;
     EnemyType enemy_type{EnemyType::Normal};
     CharacterEntity entity;
@@ -174,8 +179,11 @@ private:
     void ShootRadial();
 
     int phase{1};
+
     const BossType boss_type{BossType::Boss_Big_Mama};
 
+    float dash_cooldown{1.5f};
+    float dash_cooldown_timer{0.f};
     float cannon_cooldown{.7f};
     float cannon_cooldown_timer{0.f};
     float radial_cooldown{.5f};
@@ -184,6 +192,7 @@ private:
 
 struct Explosion {
     float lifetime{.25};
+
     sf::Sprite sprite;
     sf::Vector2f position;
 

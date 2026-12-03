@@ -14,8 +14,6 @@
 #include "../WindowLayer/window.h"
 
 namespace Game {
-    bool AttemptItemSpawn();
-
     class GameLogic {
     public:
         GameLogic();
@@ -44,7 +42,11 @@ namespace Game {
         void ResetAfterDeath();
         void UpdateHud();
 
+        void ToggleInventory();
+        void PauseGame();
+
         [[nodiscard]] bool IsBulletTooFar(const BulletEntity& bullet) const;
+        [[nodiscard]] bool AttemptItemSpawn();
         void AddExplosion(const sf::Vector2f& position);
         static void CenterSpriteOrigin(sf::Sprite& sprite);
 
@@ -70,17 +72,22 @@ namespace Game {
 
         int currentScore_{};
         int highScore_{};
+
         float healTimer_{};
         float spawnTimer_{};
         float nextSpawnDelay_{};
         float slow_mo_timer{};
+
         bool slow_mo{false};
         bool reset_stats{false};
         bool spawned{false};
+        bool show_inv{false};
+        bool paused{false};
 
         std::mt19937 randomEngine_{std::random_device{}()};
         std::uniform_real_distribution<float> spawnDelayDistribution_{0.75f, 1.75f};
         std::uniform_int_distribution<int> ItemToSpawn{0, 3};
+        std::uniform_int_distribution<int> SpawnItemRand{0, 23};
     };
 }
 

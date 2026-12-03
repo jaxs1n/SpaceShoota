@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <map>
 #include <string>
 
@@ -29,8 +30,8 @@ namespace {
     sf::Sprite SuperSpeedSprite{SuperSpeedTexture};
 }
 
-bool Game::AttemptItemSpawn() {
-    return rand() % 7 == 0;
+bool Game::GameLogic::AttemptItemSpawn() {
+    return SpawnItemRand(randomEngine_) == 23;
 }
 
 Game::GameLogic::GameLogic() : player_{Spawn::InitializePlayer(playerTexture_, PlayerStart)} {
@@ -63,9 +64,11 @@ void Game::GameLogic::Run() {
 
 void Game::GameLogic::Update(const float dt) {
     SpawnEnemies(dt);
-    // SpawnTest(dt);
+    if (currentScore_ >= 10) {
+        SpawnTest(dt);
+        currentScore_ = 0;
+    }
     UpdateEnemies(dt);
-
     player_.Update(dt, window_.window);
     UpdatePlayerBullets(dt);
     SpawnItemsOnEnemyDeath();
@@ -74,6 +77,12 @@ void Game::GameLogic::Update(const float dt) {
     UpdateExplosions(dt);
     UpdateHealing(dt);
     UpdateItems(dt);
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::I)) {
+        paused = true;
+        PauseGame();
+        ToggleInventory();
+    }
 
     if (player_.GetEntity().GetHealth() <= 0) {
         ResetAfterDeath();
@@ -173,6 +182,7 @@ void Game::GameLogic::UpdateEnemyBullets(Enemy& enemy, const float dt) {
             bullet = bullets.erase(bullet);
             continue;
         }
+
         ++bullet;
     }
 }
@@ -294,6 +304,10 @@ void Game::GameLogic::RemovePickedUpItems() {
     std::erase_if(obtainable_items_, [](ItemEntity& item) {return item.GetPickupState();});
 }
 
+void Game::GameLogic::PauseGame() {
+
+}
+
 void Game::GameLogic::ResetAfterDeath() {
     highScore_ = std::max(highScore_, currentScore_);
     currentScore_ = 0;
@@ -318,6 +332,18 @@ void Game::GameLogic::UpdateHud() {
     scoreText_.setPosition(topLeft);
     highScoreText_.setPosition(topLeft + sf::Vector2f{0.f, 40.f});
     healthText_.setPosition(topLeft + sf::Vector2f{0.f, 80.f});
+}
+
+void Game::GameLogic::ToggleInventory() {
+    std::cout << "Paused\n";
+    while (paused) {
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape)) {
+            paused = false;
+        }
+
+
+
+    }
 }
 
 bool Game::GameLogic::IsBulletTooFar(const BulletEntity& bullet) const {
